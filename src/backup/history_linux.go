@@ -32,15 +32,11 @@ func historyPath(path string) (string, error) {
 	if path != "" {
 		return absolutePath(path)
 	}
-	state := os.Getenv("XDG_STATE_HOME")
-	if !filepath.IsAbs(state) {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("无法定位历史文件，请指定 --history-file: %w", err)
-		}
-		state = filepath.Join(home, ".local", "state")
+	dir, err := backupStateDir()
+	if err != nil {
+		return "", fmt.Errorf("locate history file (set the path with --history-file): %w", err)
 	}
-	return filepath.Join(state, "backup", "history.jsonl"), nil
+	return filepath.Join(dir, "history.jsonl"), nil
 }
 
 func currentUser() (string, int) {
@@ -64,11 +60,11 @@ func openHistoryForBackup(path, source string, move bool) (*os.File, error) {
 	}
 	resolvedSource := filepath.Join(resolvedParent, filepath.Base(source))
 	if path == source || resolvedHistory == resolvedSource {
-		return nil, errors.New("历史文件不能与原件是同一个文件")
+		return nil, errors.New("the history file and the source must be different files")
 	}
 	sourceInfo, _ := os.Lstat(source)
 	if move && sourceInfo != nil && sourceInfo.IsDir() && withinDirectory(resolvedSource, resolvedHistory) {
-		return nil, errors.New("移动目录时，请将历史文件放在待备份目录之外")
+		return nil, errors.New("the history file must be outside a directory being moved")
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
@@ -79,7 +75,7 @@ func openHistoryForBackup(path, source string, move bool) (*os.File, error) {
 	}
 	if sourceInfo != nil && os.SameFile(sourceInfo, info) {
 		file.Close()
-		return nil, errors.New("历史文件不能与原件是同一个文件")
+		return nil, errors.New("the history file and the source must be different files")
 	}
 	return file, nil
 }
@@ -96,7 +92,7 @@ func openHistory(path string, flags int) (*os.File, os.FileInfo, error) {
 	}
 	if !info.Mode().IsRegular() {
 		file.Close()
-		return nil, nil, fmt.Errorf("历史路径 %q 必须是普通文件", path)
+		return nil, nil, fmt.Errorf("history path %q must be a regular file", path)
 	}
 	return file, info, nil
 }
@@ -151,7 +147,7 @@ func searchHistory(out io.Writer, path string, query []string) error {
 		if len(data) > 0 {
 			var entry historyEntry
 			if err := json.Unmarshal(data, &entry); err != nil {
-				return fmt.Errorf("%s:%d: 无法解析历史记录: %w", path, line, err)
+				return fmt.Errorf("%s:%d: parse history entry: %w", path, line, err)
 			}
 			if entry.matches(terms) {
 				if err := entry.print(out); err != nil {

@@ -33,7 +33,7 @@ func loadConfig(systemPath, selectedPath string, flags *pflag.FlagSet) (map[stri
 		}
 	}
 	if err != nil {
-		return nil, fmt.Errorf("读取配置 %q: %w", path, err)
+		return nil, fmt.Errorf("read config %q: %w", path, err)
 	}
 	configured := make(map[string]bool)
 	for index, line := range strings.Split(strings.TrimPrefix(string(data), "\uFEFF"), "\n") {
@@ -53,12 +53,12 @@ func loadConfig(systemPath, selectedPath string, flags *pflag.FlagSet) (map[stri
 func applyConfigLine(flags *pflag.FlagSet, line string) (string, error) {
 	key, value, found := strings.Cut(line, "=")
 	if !found {
-		return "", errors.New("配置项应使用 键=值")
+		return "", errors.New("config entries must use key=value")
 	}
 	key = strings.TrimSpace(key)
 	flag := flags.Lookup(key)
 	if flag == nil {
-		return "", fmt.Errorf("未知配置项 %q", key)
+		return "", fmt.Errorf("unknown config key %q", key)
 	}
 	if flag.Changed {
 		return key, nil
@@ -68,11 +68,11 @@ func applyConfigLine(flags *pflag.FlagSet, line string) (string, error) {
 		var err error
 		value, err = strconv.Unquote(value)
 		if err != nil {
-			return "", fmt.Errorf("配置项 %q 的引号格式无效: %w", key, err)
+			return "", fmt.Errorf("invalid quoted value for config key %q: %w", key, err)
 		}
 	}
 	if err := flag.Value.Set(value); err != nil {
-		return "", fmt.Errorf("配置项 %q 的值无效: %w", key, err)
+		return "", fmt.Errorf("invalid value for config key %q: %w", key, err)
 	}
 	return key, nil
 }
@@ -100,7 +100,7 @@ func initializeConfig(selectedPath string, settings *pflag.FlagSet) (string, err
 		return "", err
 	}
 	var template strings.Builder
-	template.WriteString("# backup 配置。取消注释后可修改对应选项。\n")
+	template.WriteString("# backup configuration. Uncomment an option to override its default.\n")
 	settings.VisitAll(func(flag *pflag.Flag) {
 		value := flag.DefValue
 		if flag.Value.Type() == "string" {
@@ -110,11 +110,11 @@ func initializeConfig(selectedPath string, settings *pflag.FlagSet) (string, err
 	})
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
-		return "", fmt.Errorf("创建配置 %q: %w", path, err)
+		return "", fmt.Errorf("create config %q: %w", path, err)
 	}
 	_, writeErr := file.WriteString(template.String())
 	if err := errors.Join(writeErr, file.Close()); err != nil {
-		return "", fmt.Errorf("写入配置 %q: %w", path, errors.Join(err, os.Remove(path)))
+		return "", fmt.Errorf("write config %q: %w", path, errors.Join(err, os.Remove(path)))
 	}
 	return path, nil
 }

@@ -50,6 +50,10 @@ for tool_dir in src/*/; do
             fi
         done
 
+        if [[ "$dirname" == "backup" ]]; then
+            cp -- "$tool_dir/Makefile" "$dest_dir/"
+        fi
+
         for document in README.md readme.md LICENSE; do
             if [[ -f "$tool_dir/$document" ]]; then
                 cp -- "$tool_dir/$document" "$dest_dir/"

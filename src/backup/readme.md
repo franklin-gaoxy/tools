@@ -1,21 +1,16 @@
 # backup
 
-`backup` 是用 Go 和 Cobra 编写的 Linux 命令。它为文件或目录创建带时间后缀的备份，也可以保留第二份副本并记录备份历史。
+`backup` is a Linux command written in Go with Cobra. It creates timestamped file and directory backups, supports secondary copies, and can record searchable history.
 
-## 构建与安装
+## Build and install
 
-在 Linux 上使用 Go 1.23 或更新版本构建。运行环境的 `cp` 需要支持 `-aT`，例如 GNU coreutils 提供的 `cp`。备份目录所在的文件系统需要支持 Linux `renameat2` 的 `RENAME_NOREPLACE`。用 `backup --help` 查看命令行帮助。
+Download `backup.zip` from the [latest main build](https://github.com/franklin-gaoxy/tools/releases/tag/main-latest), extract it, and run `sudo make install` from the `backup` directory. The included Makefile selects the Linux x86-64 or ARM64 binary and installs it as `/usr/local/bin/backup`. Installation from the archive requires `make` and `install`.
 
-```bash
-go build -o backup .
-sudo install -m 0755 backup /usr/local/bin/backup
-```
+To build from source, use Go 1.23 or later and run `make` or `go build -o backup .`. The source Makefile also supports `sudo make install`. When cross-compiling, set `GOOS=linux`, `GOARCH=amd64` or `GOARCH=arm64`, and `CGO_ENABLED=0` before running `go build`.
 
-也可以运行 `make` 构建，或运行 `sudo make install` 安装。使用 `backup -v` 或 `backup --version` 查看版本。
+At runtime, `cp` must support `-aT`, as GNU coreutils `cp` does. Backup destinations must support Linux `renameat2` with `RENAME_NOREPLACE`. Run `backup --help` for available commands and `backup -v` for the version.
 
-从 Windows 或其他平台交叉编译时，在对应终端设置 `GOOS=linux`、`GOARCH=amd64` 或 `GOARCH=arm64`，以及 `CGO_ENABLED=0`，再执行 `go build -o backup .`。
-
-## 使用示例
+## Back up files and directories
 
 ```bash
 backup report.txt
@@ -24,19 +19,31 @@ backup report.txt -c /mnt/backups
 backup -m -c /mnt/backups ./project
 backup -p=false -t '%Y-%m-%d_%H-%M-%S' --time-zone Asia/Shanghai --separator '_' report.txt
 backup -t '%F_%N' report.txt
-backup --record -d '升级前备份数据库' ./database
-backup history
-backup history data 升级
+backup --record -d 'Before the database upgrade' ./database
+backup history data upgrade
 backup -- -name.txt
 ```
 
-默认在原件同级生成备份，例如 `report.txt.20261215-093000`。目录会递归复制，符号链接按链接本身复制，文件的权限和修改时间由 `cp -a` 尽可能保留。`-m` 把原件重命名为同级备份，原路径随之消失。
+By default, the backup goes next to the original as `report.txt.20261215-093000`. Directories are copied recursively and symbolic links are copied as links. `cp -a` preserves file attributes where possible. `-m` renames the original to its sibling backup path.
 
-`-c` 单独使用即可在指定目录生成额外的同名副本，目录不存在时会创建。配合 `-m` 时会先准备额外副本，再重命名原件。`-n` 可以显式启用额外副本，目录可从配置的 `copy-dir` 取得。命令行上的 `-n=false` 可以关闭额外副本。额外目录需要与原件的父目录不同，备份整个目录时也不能位于该目录内。
+`-c` creates a same-named second copy in the selected directory and creates the directory if needed. With `-m`, the secondary copy is prepared before the original is renamed. `-n` also enables the secondary copy and can take its directory from the `copy-dir` config setting. Set `-n=false` to disable it for a command. The secondary directory must differ from the source's parent and lie outside any source directory being backed up.
 
-如果任一目标位置已经有同名文件，命令会尝试下一个可用序号，两份备份始终使用同一个名称。可以用 `%N` 指定序号的位置，首次使用 `0`，重名后依次尝试 `1`、`2` 等。格式中省略 `%N` 时，重名后会在末尾追加 `.1`、`.2` 等序号。
+If either destination already has the candidate name, both copies use the next available number. `%N` places the number inside the suffix, starting at `0`. With `%N` omitted, collisions append `.1`, `.2`, and so on.
 
-## 配置文件与参数
+## Reuse a timestamp across backups
+
+```bash
+backup batch init
+backup batch report.txt -c /mnt/backups
+backup batch -m ./project
+backup batch end
+```
+
+`backup batch init` saves one timestamp for the active batch across separate invocations. Each `backup batch <file-or-directory>` accepts the regular backup options and formats the saved time using the same command-line and config precedence. Use consistent time formats, time zones, and separators to give every file the same suffix. History records the time each operation actually ran.
+
+Run `backup batch init` again to refresh the timestamp, or run `backup batch end` to clear it. The timestamp is stored in `$XDG_STATE_HOME/backup/batch-time` or `~/.local/state/backup/batch-time`. Run `backup init` to generate a configuration file.
+
+## Configuration and options
 
 ```bash
 backup init
@@ -45,29 +52,27 @@ backup --config /data/config/backup.conf report.txt
 backup history --config /data/config/backup.conf
 ```
 
-`backup init` 生成 `~/.backup.conf`，配合 `--config` 可以在其他路径生成。命令会创建缺失的父目录，已有配置文件会保留。生成的模板列出了默认值，取消所需行的注释即可设置对应选项。
+`backup init` writes `~/.backup.conf` by default. Use `--config` to write a template at another path. The command creates missing parent directories and preserves existing config files. Uncomment settings in the English template to override the built-in defaults.
 
-显式传入 `--config` 时，备份和历史查询都读取指定文件，文件缺失或无法读取时会报错。省略 `--config` 时，先检查 `/etc/backup.conf`，缺失时再检查 `~/.backup.conf`。找到第一份就使用该文件，未填的配置项使用内置默认值。显式命令行参数优先，例如 `--move=false` 可覆盖配置中的 `move=true`。
+When `--config` selects a path, backup operations and history queries read that file and report an error if it is unavailable. Otherwise, they read `/etc/backup.conf`, falling back to `~/.backup.conf` if the system file is missing. Omitted settings take their built-in values. Explicit command-line options take precedence. For example, `--move=false` overrides `move=true`.
 
-配置使用 `键=值`，支持空行和以 `#` 开头的整行注释。字符串可以用双引号包裹，以保留首尾空格或使用 `\n` 等转义。只设置 `copy-dir` 就会启用额外副本，配置中的 `extra-copy=false` 可以关闭它。命令行显式传入 `-c` 时会启用额外副本，除非同时传入 `-n=false`。
+Configuration uses `key=value`, with blank lines and `#` comments supported. Use double quotes to preserve leading or trailing spaces or include escapes such as `\n`. Setting `copy-dir` enables a secondary copy unless `extra-copy=false` is set. An explicit `-c` enables it unless the command also sets `-n=false`.
 
-| 参数 | 配置键 | 默认值 | 用途 |
+| Option | Config key | Default | Purpose |
 | --- | --- | --- | --- |
-| `-m`, `--move` | `move` | `false` | 移动原件到同级备份路径 |
-| `-n`, `--extra-copy` | `extra-copy` | `false` | 额外复制一份 |
-| `-c`, `--copy-dir` | `copy-dir` | 空 | 指定额外副本目录并启用第二份备份 |
-| `-p`, `--print` | `print` | `true` | 每行输出一个备份的绝对路径 |
-| `-t`, `--time-format` | `time-format` | `%Y%m%d-%H%M%S` | 时间后缀格式，`%N` 可指定序号位置 |
-| `--time-zone` | `time-zone` | `Local` | 时区，可用 `UTC` 或 `Asia/Shanghai` |
-| `--separator` | `separator` | `.` | 原文件名与时间后缀之间的分隔符 |
-| `--record` | `record` | `false` | 启用历史记录 |
-| `-d`, `--description` | `description` | 空 | 记录到历史中的描述 |
-| `--history-file` | `history-file` | XDG 状态目录中的 `backup/history.jsonl` | 读写历史的文件路径 |
-
-### 配置示例
+| `-m`, `--move` | `move` | `false` | Move the original to its sibling backup path |
+| `-n`, `--extra-copy` | `extra-copy` | `false` | Create a secondary copy |
+| `-c`, `--copy-dir` | `copy-dir` | Empty | Set the directory and enable a secondary copy |
+| `-p`, `--print` | `print` | `true` | Print the absolute backup paths, one per line |
+| `-t`, `--time-format` | `time-format` | `%Y%m%d-%H%M%S` | Format the time suffix and optional `%N` sequence |
+| `--time-zone` | `time-zone` | `Local` | Time zone, such as `UTC` or `Asia/Shanghai` |
+| `--separator` | `separator` | `.` | Separator between the original name and suffix |
+| `--record` | `record` | `false` | Write a history entry |
+| `-d`, `--description` | `description` | Empty | Description for the history entry |
+| `--history-file` | `history-file` | `backup/history.jsonl` under the XDG state directory | History file path |
 
 ```ini
-# /etc/backup.conf 或 ~/.backup.conf
+# /etc/backup.conf or ~/.backup.conf
 move=false
 copy-dir=/mnt/backups
 print=true
@@ -79,27 +84,27 @@ description=
 history-file=~/.local/state/backup/history.jsonl
 ```
 
-### 时间后缀
+### Time suffix
 
-| 占位符 | 含义 | 示例 |
+| Directive | Meaning | Example |
 | --- | --- | --- |
-| `%Y` / `%y` | 四位 / 两位年份 | `2025` / `25` |
-| `%m` / `%d` | 两位月份 / 日期 | `04` / `05` |
-| `%H` / `%I` | 24 小时制 / 12 小时制小时 | `14` / `02` |
-| `%M` / `%S` | 两位分钟 / 秒 | `30` / `25` |
-| `%F` | 等价于 `%Y-%m-%d` | `2025-04-05` |
-| `%T` | 等价于 `%H:%M:%S` | `14:30:25` |
-| `%N` | 重名序号 | `0`、`1`、`2` |
-| `%%` | 字面百分号 | `%` |
+| `%Y` / `%y` | Four-digit / two-digit year | `2025` / `25` |
+| `%m` / `%d` | Two-digit month / day | `04` / `05` |
+| `%H` / `%I` | 24-hour / 12-hour clock | `14` / `02` |
+| `%M` / `%S` | Two-digit minutes / seconds | `30` / `25` |
+| `%F` | Equivalent to `%Y-%m-%d` | `2025-04-05` |
+| `%T` | Equivalent to `%H:%M:%S` | `14:30:25` |
+| `%N` | Collision sequence number | `0`, `1`, `2` |
+| `%%` | Literal percent sign | `%` |
 
-例如 `time-format=%F_%N` 会生成 `report.txt.2025-04-05_0`，重名时会尝试 `report.txt.2025-04-05_1`。格式中含 `%` 时按上表解析，不支持的指令会报错。不含 `%` 的旧版 Go 布局也可以使用，例如 `2006-01-02_15-04-05.000`。时间后缀和分隔符不能含 `/`。
+For example, `time-format=%F_%N` gives `report.txt.2025-04-05_0` and tries `report.txt.2025-04-05_1` after a collision. Formats containing `%` use these directives. Go layouts without `%` also work, such as `2006-01-02_15-04-05.000`. Keep `/` out of the time suffix and separator.
 
-`--config`、`copy-dir` 和 `history-file` 支持 `~/`，相对路径以命令的当前工作目录为准。
+`--config`, `copy-dir`, and `history-file` support `~/`. Relative paths are resolved from the current working directory.
 
-## 历史查询
+## Search backup history
 
-`--record` 启用后，历史以 JSON Lines 保存，每行一条记录。默认路径为 `$XDG_STATE_HOME/backup/history.jsonl`，未设置有效的 XDG 状态目录时使用 `~/.local/state/backup/history.jsonl`。可用 `--history-file` 指定其他路径，查询时使用同一个路径。
+`--record` writes one JSON Lines entry per operation. The default file is `$XDG_STATE_HOME/backup/history.jsonl`, falling back to `~/.local/state/backup/history.jsonl`. Use the same `--history-file` path for writes and searches when choosing a custom file.
 
-每条记录包含操作时间、执行用户和 UID、复制或移动、原件路径、实际生成的备份路径、描述以及状态。历史文件成功打开后发生的备份错误也会被记录。移动目录时，历史文件需要位于该目录之外。
+Entries contain the operation time, user and UID, whether the source was copied or moved, source and backup paths, description, and status. Failures after opening the history file are also recorded. Keep the history file outside a source directory being moved.
 
-`backup history` 按写入顺序列出记录。搜索忽略大小写，支持关键词片段和按字符顺序匹配，例如 `backup history db 升级` 可从路径和描述中分别匹配两个关键词。
+`backup history` lists entries in write order. Searches ignore case, support substrings and ordered character matches, and require all supplied terms to match. For example, `backup history db upgrade` can match a path and a description in the same entry.

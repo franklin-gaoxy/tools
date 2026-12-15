@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-const version = "v1.0.0"
+const version = "v1.1.0"
 
 type options struct {
 	move        bool
@@ -42,8 +42,8 @@ func newCommand(systemConfig string) *cobra.Command {
 	var opts options
 	var configFile string
 	root := &cobra.Command{
-		Use:           "backup [选项] <文件或目录>",
-		Short:         "为文件或目录创建带时间后缀的备份",
+		Use:           "backup <file-or-directory>",
+		Short:         "Create timestamped backups of files and directories",
 		Version:       version,
 		Args:          cobra.ExactArgs(1),
 		SilenceErrors: true,
@@ -52,47 +52,52 @@ func newCommand(systemConfig string) *cobra.Command {
 			DisableDefaultCmd: true,
 		},
 	}
-	flags := root.Flags()
-	flags.BoolVarP(&opts.move, "move", "m", false, "移动原件到同级备份路径")
-	flags.BoolVarP(&opts.extraCopy, "extra-copy", "n", false, "在 --copy-dir 中额外保留一份同名副本")
-	flags.StringVarP(&opts.copyDir, "copy-dir", "c", "", "指定目录并额外保留一份同名副本")
-	flags.BoolVarP(&opts.print, "print", "p", true, "输出生成的备份路径")
-	flags.StringVarP(&opts.timeFormat, "time-format", "t", "%Y%m%d-%H%M%S", "时间后缀格式，使用 %Y、%m 等占位符，%N 表示重名序号")
-	flags.StringVar(&opts.timeZone, "time-zone", "Local", "时间后缀的时区，例如 UTC 或 Asia/Shanghai")
-	flags.StringVar(&opts.separator, "separator", ".", "原文件名与时间后缀之间的分隔符")
-	flags.BoolVar(&opts.record, "record", false, "将备份操作写入历史")
-	flags.StringVarP(&opts.description, "description", "d", "", "写入历史的备份描述")
-	root.PersistentFlags().StringVar(&opts.historyFile, "history-file", "", "历史文件路径，默认使用 XDG 状态目录")
-
-	settings := pflag.NewFlagSet("settings", pflag.ContinueOnError)
-	settings.AddFlagSet(flags)
-	settings.AddFlagSet(root.PersistentFlags())
-	root.PersistentFlags().StringVar(&configFile, "config", "", "指定配置文件路径")
+	root.PersistentFlags().StringVar(&opts.historyFile, "history-file", "", "Path to the history file (defaults to the XDG state directory)")
+	root.PersistentFlags().StringVar(&configFile, "config", "", "Path to the configuration file")
 	root.PersistentPreRunE = func(_ *cobra.Command, _ []string) error {
 		if root.PersistentFlags().Changed("config") && configFile == "" {
-			return errors.New("--config 的路径不能为空")
+			return errors.New("--config requires a nonempty path")
 		}
 		return nil
 	}
 
-	root.Example = "  backup report.txt -c /mnt/backups\n  backup --config /opt/backup/backup.conf -m ./project\n  backup init\n  backup history project 发版"
-	root.RunE = func(cmd *cobra.Command, args []string) error {
-		configured, err := loadConfig(systemConfig, configFile, settings)
-		if err != nil {
-			return err
-		}
-		if !settings.Changed("extra-copy") {
-			if settings.Changed("copy-dir") {
-				opts.extraCopy = true
-			} else if !configured["extra-copy"] {
-				opts.extraCopy = opts.copyDir != ""
+	configureBackup := func(command *cobra.Command, useBatchTime bool) *pflag.FlagSet {
+		addBackupFlags(command.Flags(), &opts)
+		settings := pflag.NewFlagSet("settings", pflag.ContinueOnError)
+		settings.AddFlagSet(command.Flags())
+		settings.AddFlag(root.PersistentFlags().Lookup("history-file"))
+		command.RunE = func(cmd *cobra.Command, args []string) error {
+			configured, err := loadConfig(systemConfig, configFile, settings)
+			if err != nil {
+				return err
 			}
+			effective := opts
+			if !settings.Changed("extra-copy") {
+				if settings.Changed("copy-dir") {
+					effective.extraCopy = true
+				} else if !configured["extra-copy"] {
+					effective.extraCopy = opts.copyDir != ""
+				}
+			}
+			var batchTime time.Time
+			if useBatchTime {
+				batchTime, err = readBatchTime()
+				if err != nil {
+					return err
+				}
+			}
+			return runBackup(cmd, args[0], effective, batchTime)
 		}
-		return runBackup(cmd, args[0], opts)
+		return settings
 	}
+	settings := configureBackup(root, false)
+	batch := newBatchCommand()
+	configureBackup(batch, true)
+	root.AddCommand(batch)
+	root.Example = "  backup report.txt -c /mnt/backups\n  backup --config /opt/backup/backup.conf -m ./project\n  backup batch init\n  backup history project release"
 	root.AddCommand(&cobra.Command{
 		Use:     "init",
-		Short:   "生成配置模板，默认写入 ~/.backup.conf",
+		Short:   "Write a config template (defaults to ~/.backup.conf)",
 		Example: "  backup init\n  backup init --config /opt/backup/backup.conf",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -105,8 +110,8 @@ func newCommand(systemConfig string) *cobra.Command {
 		},
 	})
 	root.AddCommand(&cobra.Command{
-		Use:   "history [关键词...]",
-		Short: "查看和模糊搜索备份历史",
+		Use:   "history [keywords...]",
+		Short: "List and search backup history",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if _, err := loadConfig(systemConfig, configFile, settings); err != nil {
 				return err
@@ -121,7 +126,19 @@ func newCommand(systemConfig string) *cobra.Command {
 	return root
 }
 
-func runBackup(cmd *cobra.Command, arg string, opts options) error {
+func addBackupFlags(flags *pflag.FlagSet, opts *options) {
+	flags.BoolVarP(&opts.move, "move", "m", false, "Move the source to its backup path next to the original")
+	flags.BoolVarP(&opts.extraCopy, "extra-copy", "n", false, "Create a second copy in --copy-dir")
+	flags.StringVarP(&opts.copyDir, "copy-dir", "c", "", "Create a second copy in this directory")
+	flags.BoolVarP(&opts.print, "print", "p", true, "Print the backup paths")
+	flags.StringVarP(&opts.timeFormat, "time-format", "t", "%Y%m%d-%H%M%S", "Time suffix format (%Y, %m, etc.). Use %N for the collision number")
+	flags.StringVar(&opts.timeZone, "time-zone", "Local", "Time zone for the filename suffix, such as UTC or Asia/Shanghai")
+	flags.StringVar(&opts.separator, "separator", ".", "Separator between the original name and time suffix")
+	flags.BoolVar(&opts.record, "record", false, "Write the operation to backup history")
+	flags.StringVarP(&opts.description, "description", "d", "", "Description to write to backup history")
+}
+
+func runBackup(cmd *cobra.Command, arg string, opts options, batchTime time.Time) error {
 	source, err := sourcePath(arg)
 	if err != nil {
 		return err
@@ -150,7 +167,11 @@ func runBackup(cmd *cobra.Command, arg string, opts options) error {
 		entry.User, entry.UID = currentUser()
 	}
 
-	entry.Destinations, err = createBackup(cmd.Context(), source, opts, entry.Time)
+	nameTime := entry.Time
+	if !batchTime.IsZero() {
+		nameTime = batchTime
+	}
+	entry.Destinations, err = createBackup(cmd.Context(), source, opts, nameTime)
 	entry.Status = "ok"
 	if err != nil {
 		entry.Status = "failed"
@@ -158,7 +179,7 @@ func runBackup(cmd *cobra.Command, arg string, opts options) error {
 	}
 	if journal != nil {
 		if logErr := appendHistory(journal, entry); logErr != nil {
-			err = errors.Join(err, fmt.Errorf("写入历史 %q: %w", journal.Name(), logErr))
+			err = errors.Join(err, fmt.Errorf("write history %q: %w", journal.Name(), logErr))
 		}
 	}
 	if opts.print {

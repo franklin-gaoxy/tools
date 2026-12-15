@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -193,7 +194,7 @@ func TestInitAndExplicitConfig(t *testing.T) {
 		t.Fatalf("init output %q, err %v", output, err)
 	}
 	data, err := os.ReadFile(userConfig)
-	if err != nil || !strings.Contains(string(data), "# print=true") || strings.Contains(string(data), "# config=") {
+	if err != nil || !strings.Contains(string(data), "# print=true") || strings.Contains(string(data), "# config=") || strings.ContainsFunc(string(data), func(r rune) bool { return r > 127 }) {
 		t.Fatalf("unexpected config template: %q, err %v", data, err)
 	}
 	custom := filepath.Join(home, "custom", "backup.conf")
@@ -220,6 +221,88 @@ func TestInitAndExplicitConfig(t *testing.T) {
 	}
 	if _, err := executeTestCommand(system, source, "--config", custom+".missing"); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("explicit missing config returned %v", err)
+	}
+}
+
+func TestBatchTimestampAcrossInvocations(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("XDG_STATE_HOME", filepath.Join(root, "state"))
+	config := filepath.Join(root, "backup.conf")
+	writeFixture(t, config, "time-format=%F_%H-%M-%S\ntime-zone=UTC\nrecord=true\nhistory-file=~/history.jsonl\n")
+	source := filepath.Join(root, "file")
+	writeFixture(t, source, "original")
+	if _, err := executeTestCommand(config, "batch", source); err == nil || !strings.Contains(err.Error(), "no active batch") {
+		t.Fatalf("backup without an active batch returned %v", err)
+	}
+	if _, err := executeTestCommand(config, "batch", "init"); err != nil {
+		t.Fatal(err)
+	}
+	started, err := readBatchTime()
+	if err != nil || started.IsZero() {
+		t.Fatalf("batch init saved %v, err %v", started, err)
+	}
+	// Use an earlier timestamp to distinguish the saved time from the operation time.
+	fixed := time.Date(2025, 2, 3, 14, 5, 6, 0, time.UTC)
+	if err := writeBatchTime(fixed); err != nil {
+		t.Fatal(err)
+	}
+	extra := filepath.Join(root, "extra")
+	if _, err := executeTestCommand(config, "batch", source, "-c", extra, "-d", "first batch backup"); err != nil {
+		t.Fatal(err)
+	}
+	assertContent(t, source+".2025-02-03_14-05-06", "original")
+	assertContent(t, filepath.Join(extra, "file.2025-02-03_14-05-06"), "original")
+	second := filepath.Join(root, "second")
+	writeFixture(t, second, "another file")
+	if _, err := executeTestCommand(config, "batch", "-m", second); err != nil {
+		t.Fatal(err)
+	}
+	assertMissing(t, second)
+	assertContent(t, second+".2025-02-03_14-05-06", "another file")
+	output, err := executeTestCommand(config, "batch", source, "--time-format", "%F_%I", "-p=false")
+	if err != nil || output != "" {
+		t.Fatalf("batch flag overrides: output %q, err %v", output, err)
+	}
+	assertContent(t, source+".2025-02-03_02", "original")
+	defaults := filepath.Join(root, "defaults.conf")
+	writeFixture(t, defaults, "")
+	if _, err := executeTestCommand(config, "batch", source, "--config", defaults, "--time-zone", "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	assertContent(t, source+".20250203-140506", "original")
+	data, err := os.ReadFile(filepath.Join(root, "history.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record historyEntry
+	if err := json.NewDecoder(bytes.NewReader(data)).Decode(&record); err != nil {
+		t.Fatal(err)
+	}
+	if record.Time.Equal(fixed) || record.Description != "first batch backup" {
+		t.Fatalf("incorrect batch history entry: %+v", record)
+	}
+	if _, err := executeTestCommand(config, "batch", "init"); err != nil {
+		t.Fatal(err)
+	}
+	refreshed, err := readBatchTime()
+	if err != nil || refreshed.Equal(fixed) {
+		t.Fatalf("batch init did not refresh the timestamp: %v, err %v", refreshed, err)
+	}
+	if _, err := executeTestCommand(config, "batch", "end"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := executeTestCommand(config, "batch", source); err == nil || !strings.Contains(err.Error(), "no active batch") {
+		t.Fatalf("backup after batch end returned %v", err)
+	}
+}
+
+func TestDefaultHelpIsEnglish(t *testing.T) {
+	for _, args := range [][]string{{"-h"}, {"batch", "-h"}} {
+		output, err := executeTestCommand(filepath.Join(t.TempDir(), "no-config"), args...)
+		if err != nil || !strings.Contains(output, "Usage:") || !strings.Contains(output, "--time-format") || strings.ContainsFunc(output, func(r rune) bool { return r > 127 }) {
+			t.Fatalf("help for %q: output %q, err %v", args, output, err)
+		}
 	}
 }
 

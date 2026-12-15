@@ -15,7 +15,7 @@ import (
 
 func sourcePath(path string) (string, error) {
 	if path == "" {
-		return "", errors.New("原件路径不能为空")
+		return "", errors.New("the source path must be nonempty")
 	}
 	if !filepath.IsAbs(path) {
 		cwd, err := os.Getwd()
@@ -40,7 +40,7 @@ func sourcePath(path string) (string, error) {
 
 func createBackup(ctx context.Context, source string, opts options, now time.Time) (paths []string, err error) {
 	if source == string(filepath.Separator) {
-		return nil, errors.New("根目录没有可用的同级备份路径")
+		return nil, errors.New("the root directory has no sibling backup path")
 	}
 	info, err := os.Lstat(source)
 	if err != nil {
@@ -89,7 +89,7 @@ func createBackup(ctx context.Context, source string, opts options, now time.Tim
 
 func extraDirectory(arg, parent, source string, sourceInfo os.FileInfo) (string, error) {
 	if arg == "" {
-		return "", errors.New("启用 -n 时需要指定 -c 目录，或在配置中设置 copy-dir")
+		return "", errors.New("an extra copy requires -c or the copy-dir config setting")
 	}
 	dir, err := absolutePath(arg)
 	if err != nil {
@@ -104,10 +104,10 @@ func extraDirectory(arg, parent, source string, sourceInfo os.FileInfo) (string,
 		return "", err
 	}
 	if resolvedDir == resolvedParent {
-		return "", errors.New("额外副本目录必须与原件的同级目录不同")
+		return "", errors.New("the extra copy directory must differ from the source's parent directory")
 	}
 	if sourceInfo.IsDir() && withinDirectory(filepath.Join(resolvedParent, filepath.Base(source)), resolvedDir) {
-		return "", errors.New("额外副本目录不能位于待备份目录内")
+		return "", errors.New("the extra copy directory must be outside the source directory")
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
@@ -121,7 +121,7 @@ func extraDirectory(arg, parent, source string, sourceInfo os.FileInfo) (string,
 		return "", err
 	}
 	if os.SameFile(dirInfo, parentInfo) {
-		return "", errors.New("额外副本目录必须与原件的同级目录不同")
+		return "", errors.New("the extra copy directory must differ from the source's parent directory")
 	}
 	return dir, nil
 }
@@ -148,12 +148,14 @@ func withinDirectory(dir, path string) bool {
 }
 
 func copyArchive(ctx context.Context, source, dest string) error {
-	output, err := exec.CommandContext(ctx, "cp", "-aT", "--", source, dest).CombinedOutput()
+	cmd := exec.CommandContext(ctx, "cp", "-aT", "--", source, dest)
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	output, err := cmd.CombinedOutput()
 	if err != nil {
 		if detail := strings.TrimSpace(string(output)); detail != "" {
-			return fmt.Errorf("复制 %q: %w (%s)", source, err, detail)
+			return fmt.Errorf("copy %q: %w (%s)", source, err, detail)
 		}
-		return fmt.Errorf("复制 %q: %w", source, err)
+		return fmt.Errorf("copy %q: %w", source, err)
 	}
 	return nil
 }
@@ -185,7 +187,7 @@ func publishBackup(ctx context.Context, pattern backupNamePattern, parent, local
 			// Publish the sibling last so a failed extra copy cannot move the source.
 			if extra != "" {
 				if rollbackErr := renameWithoutReplace(extra, extraPending); rollbackErr != nil {
-					return []string{extra}, errors.Join(err, fmt.Errorf("撤回额外副本 %q: %w", extra, rollbackErr))
+					return []string{extra}, errors.Join(err, fmt.Errorf("roll back extra copy %q: %w", extra, rollbackErr))
 				}
 			}
 			if errors.Is(err, os.ErrExist) {

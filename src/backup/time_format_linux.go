@@ -37,7 +37,7 @@ func (pattern backupNamePattern) name(sequence int) string {
 func backupName(base string, opts options, now time.Time) (backupNamePattern, error) {
 	location, err := time.LoadLocation(opts.timeZone)
 	if err != nil {
-		return nil, fmt.Errorf("无效的时区 %q: %w", opts.timeZone, err)
+		return nil, fmt.Errorf("invalid time zone %q: %w", opts.timeZone, err)
 	}
 	pattern, err := formatTimeParts(opts.timeFormat, now.In(location))
 	if err != nil {
@@ -45,7 +45,7 @@ func backupName(base string, opts options, now time.Time) (backupNamePattern, er
 	}
 	stamp := pattern.name(0)
 	if stamp == "" || strings.ContainsAny(opts.separator+stamp, "/\x00") {
-		return nil, errors.New("时间后缀不能为空，且后缀和分隔符不能包含斜杠或 NUL")
+		return nil, errors.New("the time suffix must be nonempty and neither the suffix nor the separator can contain a slash or NUL")
 	}
 	pattern[0] = base + opts.separator + pattern[0]
 	return pattern, nil
@@ -64,7 +64,7 @@ func formatTimeParts(format string, now time.Time) (backupNamePattern, error) {
 			return append(parts, part.String()), nil
 		}
 		if rest == "" {
-			return nil, errors.New("时间格式末尾的 % 缺少指令，字面百分号请写成 %%")
+			return nil, errors.New("incomplete time directive at the end of the format. Use %% for a literal percent sign")
 		}
 		switch code := rest[0]; code {
 		case '%':
@@ -75,7 +75,7 @@ func formatTimeParts(format string, now time.Time) (backupNamePattern, error) {
 		default:
 			layout, ok := percentTimeLayouts[code]
 			if !ok {
-				return nil, fmt.Errorf("不支持的时间格式指令 %q", "%"+rest[:1])
+				return nil, fmt.Errorf("unsupported time directive %q", "%"+rest[:1])
 			}
 			part.WriteString(now.Format(layout))
 		}
