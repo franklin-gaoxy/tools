@@ -38,3 +38,6 @@ xattr -d com.apple.quarantine printline_macos_arm64
 
 [disk not sleep](https://github.com/franklin-gaoxy/tools/blob/main/src/disk_not_sleep/README.md)
 > A utility tool designed to prevent hard drives (especially external HDDs) from entering sleep/spin-down mode.
+
+[backup](https://github.com/franklin-gaoxy/tools/blob/main/src/backup/readme.md)
+> A Linux CLI for timestamped file and directory backups, with optional secondary copies and searchable history.

@@ -37,6 +37,9 @@ find src -mindepth 1 -maxdepth 1 -type d -print0 | while IFS= read -r -d '' dir;
         
         # Define platforms
         platforms=("linux/amd64" "linux/arm64" "darwin/arm64")
+        if [[ "$dirname" == "backup" ]]; then
+            platforms=("linux/amd64" "linux/arm64")
+        fi
         
         for platform in "${platforms[@]}"; do
             platform_split=(${platform//\// })
@@ -58,6 +61,11 @@ find src -mindepth 1 -maxdepth 1 -type d -print0 | while IFS= read -r -d '' dir;
             
             echo "Building for $GOOS/$GOARCH -> $output_name"
             
+            if [[ "$dirname" == "backup" ]]; then
+                env CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -o "../../$dest_dir/$output_name" .
+                continue
+            fi
+
             # Build command
             env GOOS=$GOOS GOARCH=$GOARCH go build -o "$output_name" 2>/dev/null || echo "Build failed for $platform (might not be Go project)"
             

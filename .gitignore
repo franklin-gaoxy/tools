@@ -6,6 +6,7 @@ src/printline/printline
 src/simulate host usage/shub
 src/write disk/write_disk
 src/many host command/ssh-tool
+src/backup/backup
 
 # Build artifacts
 dist/
