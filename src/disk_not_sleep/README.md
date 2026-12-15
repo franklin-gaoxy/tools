@@ -2,17 +2,17 @@
 
 通过周期性向目标磁盘写入一个极小文件，阻止外置盘/机械盘进入休眠。
 
-Release 提供 Windows x86-64 托盘版，以及 Linux x86-64、Linux ARM64 和 macOS ARM64 的命令行版。命令行版默认在前台运行。
+Release 提供 Linux x86-64 和 Linux ARM64 命令行版，默认在前台运行。
 
 ## 构建
 
-在当前目录执行（Unix/macOS 或用于调试）：
+从源码构建与发布包相同的 Linux 命令行版：
 
 ```bash
-go build -o disk_not_sleep .
+CGO_ENABLED=0 go build -o disk_not_sleep .
 ```
 
-Windows（推荐，隐藏控制台窗口，托盘运行更自然）：
+从源码构建 Windows 托盘版（隐藏控制台窗口）：
 
 ```bash
 GOOS=windows GOARCH=amd64 go build -ldflags="-H=windowsgui" -o disk_not_sleep.exe .
@@ -34,7 +34,7 @@ GOOS=windows GOARCH=amd64 go build -ldflags="-H=windowsgui" -o disk_not_sleep.ex
 
 #### `--tray`
 
-启用托盘模式。Windows 托盘版默认开启，Linux 和 macOS 发布包默认在前台运行。
+从源码构建的托盘版默认启用此选项，Linux 发布包默认在前台运行。
 
 - `--tray=true`：最小化到托盘运行，托盘菜单里可以点击“退出”。
 - `--tray=false`：前台运行（方便在命令行里调试/观察日志）。

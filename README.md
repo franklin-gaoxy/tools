@@ -4,19 +4,11 @@
 
 > All tools support make and make install
 > 
-> **[👉 Download Latest Release (All Platforms)](https://github.com/franklin-gaoxy/tools/releases)**  
+> **[👉 Download Release Packages](https://github.com/franklin-gaoxy/tools/releases)**
+>
 > **[Download Latest main Build](https://github.com/franklin-gaoxy/tools/releases/tag/main-latest)**
 >
-> Platforms vary by tool. The collection includes Linux (x86/ARM), macOS (ARM), and a Windows (x86-64) build of disk_not_sleep.
-
-## macOS Usage Note
-If you encounter a "developer cannot be verified" error on macOS, please run the following command to remove the quarantine attribute:
-
-```bash
-xattr -d com.apple.quarantine <your_tool_name>
-# Example:
-xattr -d com.apple.quarantine printline_macos_arm64
-```
+> Release binaries are available for Linux x86-64 and Linux ARM64.
 
 ## tools list:
 

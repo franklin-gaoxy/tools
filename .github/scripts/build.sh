@@ -35,34 +35,14 @@ for tool_dir in src/*/; do
             exit 1
         fi
 
-        platforms=(linux/amd64 linux/arm64)
-        if [[ "$dirname" != "backup" ]]; then
-            platforms+=(darwin/arm64)
-        fi
-        if [[ "$dirname" == "disk_not_sleep" ]]; then
-            platforms+=(windows/amd64)
-        fi
-
-        for platform in "${platforms[@]}"; do
-            target_os="${platform%/*}"
-            target_arch="${platform#*/}"
-            build_flags=()
-            case "$platform" in
-                linux/amd64) suffix=linux_x86 ;;
-                darwin/arm64) suffix=macos_arm64 ;;
-                windows/amd64)
-                    suffix=windows_x86.exe
-                    build_flags=(-ldflags=-H=windowsgui)
-                    ;;
-                *) suffix="${target_os}_${target_arch}" ;;
-            esac
-
+        for target_arch in amd64 arm64; do
+            suffix="linux_${target_arch/amd64/x86}"
             output="$dest_dir/${tool_name}_${suffix}"
-            echo "Building $dirname for $platform -> ${output##*/}"
+            echo "Building $dirname for linux/$target_arch -> ${output##*/}"
             (
                 cd "$module_dir"
-                env CGO_ENABLED=0 GOOS="$target_os" GOARCH="$target_arch" \
-                    go build "${build_flags[@]}" -o "$output" .
+                env CGO_ENABLED=0 GOOS=linux GOARCH="$target_arch" \
+                    go build -o "$output" .
             )
             if [[ ! -s "$output" ]]; then
                 echo "Missing or empty binary: $output" >&2
