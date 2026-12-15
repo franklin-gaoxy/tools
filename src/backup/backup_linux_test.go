@@ -39,6 +39,71 @@ func TestConfigOrderAndExplicitFalse(t *testing.T) {
 	assertMissing(t, source)
 }
 
+func TestConfigCommandPrintsEffectiveOptions(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	system := filepath.Join(home, "missing.conf")
+	output, err := executeTestCommand(system, "config")
+	if err != nil || !strings.Contains(output, "move=false\n") || !strings.Contains(output, "time-format=\"%Y%m%d-%H%M%S\"\n") {
+		t.Fatalf("default config output %q, err %v", output, err)
+	}
+	custom := filepath.Join(home, "custom.conf")
+	writeFixture(t, custom, "move=true\ncopy-dir=/backups\nprint=false\ndescription=\"first\\nsecond\"\n")
+	output, err = executeTestCommand(system, "config", "--config", custom, "--move=false", "-t", "%F_%N")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{"move=false", "copy-dir=\"/backups\"", "extra-copy=true", "print=false", "description=\"first\\nsecond\"", "time-format=\"%F_%N\""} {
+		if !strings.Contains(output, line+"\n") {
+			t.Errorf("config output missing %q: %q", line, output)
+		}
+	}
+	writeFixture(t, custom, output)
+	reloaded, err := executeTestCommand(system, "config", "--config", custom)
+	if err != nil || reloaded != output {
+		t.Fatalf("round-tripped config output %q, err %v", reloaded, err)
+	}
+}
+
+func TestTimeCommandUsesConfigAndFlags(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	system := filepath.Join(home, "missing.conf")
+	custom := filepath.Join(home, "custom.conf")
+	writeFixture(t, custom, "time-format=clock-%F_%H-%M-%S_%N\ntime-zone=Asia/Shanghai\nmove=true\n")
+	if err := writeBatchTime(time.Date(2025, 2, 3, 14, 5, 6, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	shanghai, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name   string
+		args   []string
+		layout string
+		zone   *time.Location
+	}{
+		{"default format", []string{"time", "--time-zone", "UTC"}, "20060102-150405", time.UTC},
+		{"configured format and zone", []string{"time", "--config", custom}, "clock-2006-01-02_15-04-05_0", shanghai},
+		{"flag overrides", []string{"time", "--config", custom, "-t", "%F/%H:%M:%S", "--time-zone", "UTC"}, "2006-01-02/15:04:05", time.UTC},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			before := time.Now().Truncate(time.Second)
+			output, err := executeTestCommand(system, test.args...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := time.ParseInLocation(test.layout, strings.TrimSpace(output), test.zone)
+			if err != nil || got.Before(before) || got.After(time.Now()) {
+				t.Fatalf("output %q is not a current timestamp in %s, err %v", output, test.zone, err)
+			}
+		})
+	}
+}
+
 func TestMoveAndExtraCopyUseSameAvailableName(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "data")

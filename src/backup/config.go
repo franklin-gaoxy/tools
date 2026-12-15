@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -85,6 +86,22 @@ func userConfigPath() (string, error) {
 	return filepath.Join(home, ".backup.conf"), nil
 }
 
+func configEntry(flag *pflag.Flag, value string) string {
+	if flag.Value.Type() == "string" {
+		value = strconv.Quote(value)
+	}
+	return flag.Name + "=" + value
+}
+
+func printConfig(out io.Writer, settings *pflag.FlagSet) error {
+	var config strings.Builder
+	settings.VisitAll(func(flag *pflag.Flag) {
+		fmt.Fprintln(&config, configEntry(flag, flag.Value.String()))
+	})
+	_, err := io.WriteString(out, config.String())
+	return err
+}
+
 func initializeConfig(selectedPath string, settings *pflag.FlagSet) (string, error) {
 	var path string
 	var err error
@@ -102,11 +119,7 @@ func initializeConfig(selectedPath string, settings *pflag.FlagSet) (string, err
 	var template strings.Builder
 	template.WriteString("# backup configuration. Uncomment an option to override its default.\n")
 	settings.VisitAll(func(flag *pflag.Flag) {
-		value := flag.DefValue
-		if flag.Value.Type() == "string" {
-			value = strconv.Quote(value)
-		}
-		fmt.Fprintf(&template, "\n# %s\n# %s=%s\n", flag.Usage, flag.Name, value)
+		fmt.Fprintf(&template, "\n# %s\n# %s\n", flag.Usage, configEntry(flag, flag.DefValue))
 	})
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {

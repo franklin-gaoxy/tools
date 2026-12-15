@@ -35,11 +35,7 @@ func (pattern backupNamePattern) name(sequence int) string {
 }
 
 func backupName(base string, opts options, now time.Time) (backupNamePattern, error) {
-	location, err := time.LoadLocation(opts.timeZone)
-	if err != nil {
-		return nil, fmt.Errorf("invalid time zone %q: %w", opts.timeZone, err)
-	}
-	pattern, err := formatTimeParts(opts.timeFormat, now.In(location))
+	pattern, err := formatTime(opts.timeFormat, opts.timeZone, now)
 	if err != nil {
 		return nil, err
 	}
@@ -49,6 +45,14 @@ func backupName(base string, opts options, now time.Time) (backupNamePattern, er
 	}
 	pattern[0] = base + opts.separator + pattern[0]
 	return pattern, nil
+}
+
+func formatTime(format, zone string, now time.Time) (backupNamePattern, error) {
+	location, err := time.LoadLocation(zone)
+	if err != nil {
+		return nil, fmt.Errorf("invalid time zone %q: %w", zone, err)
+	}
+	return formatTimeParts(format, now.In(location))
 }
 
 func formatTimeParts(format string, now time.Time) (backupNamePattern, error) {

@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/pflag"
 )
 
-const version = "v1.1.0"
+const version = "v1.2.0"
 
 type options struct {
 	move        bool
@@ -61,32 +61,42 @@ func newCommand(systemConfig string) *cobra.Command {
 		return nil
 	}
 
-	configureBackup := func(command *cobra.Command, useBatchTime bool) *pflag.FlagSet {
-		addBackupFlags(command.Flags(), &opts)
+	settingsFor := func(command *cobra.Command) *pflag.FlagSet {
 		settings := pflag.NewFlagSet("settings", pflag.ContinueOnError)
 		settings.AddFlagSet(command.Flags())
 		settings.AddFlag(root.PersistentFlags().Lookup("history-file"))
-		command.RunE = func(cmd *cobra.Command, args []string) error {
-			configured, err := loadConfig(systemConfig, configFile, settings)
-			if err != nil {
-				return err
+		return settings
+	}
+	readSettings := func(settings *pflag.FlagSet) error {
+		configured, err := loadConfig(systemConfig, configFile, settings)
+		if err != nil {
+			return err
+		}
+		if !settings.Changed("extra-copy") {
+			if settings.Changed("copy-dir") {
+				opts.extraCopy = true
+			} else if !configured["extra-copy"] {
+				opts.extraCopy = opts.copyDir != ""
 			}
-			effective := opts
-			if !settings.Changed("extra-copy") {
-				if settings.Changed("copy-dir") {
-					effective.extraCopy = true
-				} else if !configured["extra-copy"] {
-					effective.extraCopy = opts.copyDir != ""
-				}
+		}
+		return nil
+	}
+	configureBackup := func(command *cobra.Command, useBatchTime bool) *pflag.FlagSet {
+		addBackupFlags(command.Flags(), &opts)
+		settings := settingsFor(command)
+		command.RunE = func(cmd *cobra.Command, args []string) error {
+			if err := readSettings(settings); err != nil {
+				return err
 			}
 			var batchTime time.Time
 			if useBatchTime {
+				var err error
 				batchTime, err = readBatchTime()
 				if err != nil {
 					return err
 				}
 			}
-			return runBackup(cmd, args[0], effective, batchTime)
+			return runBackup(cmd, args[0], opts, batchTime)
 		}
 		return settings
 	}
@@ -113,7 +123,7 @@ func newCommand(systemConfig string) *cobra.Command {
 		Use:   "history [keywords...]",
 		Short: "List and search backup history",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if _, err := loadConfig(systemConfig, configFile, settings); err != nil {
+			if err := readSettings(settings); err != nil {
 				return err
 			}
 			path, err := historyPath(opts.historyFile)
@@ -123,6 +133,41 @@ func newCommand(systemConfig string) *cobra.Command {
 			return searchHistory(cmd.OutOrStdout(), path, args)
 		},
 	})
+	showConfig := &cobra.Command{
+		Use:     "config",
+		Short:   "Print the effective configuration, including defaults",
+		Example: "  backup config\n  backup config --config /opt/backup/backup.conf --move=false",
+		Args:    cobra.NoArgs,
+	}
+	addBackupFlags(showConfig.Flags(), &opts)
+	configSettings := settingsFor(showConfig)
+	showConfig.RunE = func(cmd *cobra.Command, _ []string) error {
+		if err := readSettings(configSettings); err != nil {
+			return err
+		}
+		return printConfig(cmd.OutOrStdout(), configSettings)
+	}
+	showTime := &cobra.Command{
+		Use:     "time",
+		Short:   "Print the current time using the configured time format",
+		Example: "  backup time\n  backup time -t '%Y-%m-%d %H:%M:%S' --time-zone UTC",
+		Args:    cobra.NoArgs,
+	}
+	addTimeFlags(showTime.Flags(), &opts)
+	timeSettings := settingsFor(showTime)
+	timeSettings.AddFlagSet(settings)
+	showTime.RunE = func(cmd *cobra.Command, _ []string) error {
+		if err := readSettings(timeSettings); err != nil {
+			return err
+		}
+		pattern, err := formatTime(opts.timeFormat, opts.timeZone, time.Now())
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), pattern.name(0))
+		return err
+	}
+	root.AddCommand(showConfig, showTime)
 	return root
 }
 
@@ -131,11 +176,15 @@ func addBackupFlags(flags *pflag.FlagSet, opts *options) {
 	flags.BoolVarP(&opts.extraCopy, "extra-copy", "n", false, "Create a second copy in --copy-dir")
 	flags.StringVarP(&opts.copyDir, "copy-dir", "c", "", "Create a second copy in this directory")
 	flags.BoolVarP(&opts.print, "print", "p", true, "Print the backup paths")
-	flags.StringVarP(&opts.timeFormat, "time-format", "t", "%Y%m%d-%H%M%S", "Time suffix format (%Y, %m, etc.). Use %N for the collision number")
-	flags.StringVar(&opts.timeZone, "time-zone", "Local", "Time zone for the filename suffix, such as UTC or Asia/Shanghai")
+	addTimeFlags(flags, opts)
 	flags.StringVar(&opts.separator, "separator", ".", "Separator between the original name and time suffix")
 	flags.BoolVar(&opts.record, "record", false, "Write the operation to backup history")
 	flags.StringVarP(&opts.description, "description", "d", "", "Description to write to backup history")
+}
+
+func addTimeFlags(flags *pflag.FlagSet, opts *options) {
+	flags.StringVarP(&opts.timeFormat, "time-format", "t", "%Y%m%d-%H%M%S", "Time format (%Y, %m, etc.). Use %N for the collision number")
+	flags.StringVar(&opts.timeZone, "time-zone", "Local", "Time zone, such as UTC or Asia/Shanghai")
 }
 
 func runBackup(cmd *cobra.Command, arg string, opts options, batchTime time.Time) error {

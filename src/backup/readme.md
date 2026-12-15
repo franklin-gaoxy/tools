@@ -49,10 +49,14 @@ Run `backup batch init` again to refresh the timestamp, or run `backup batch end
 backup init
 backup init --config /data/config/backup.conf
 backup --config /data/config/backup.conf report.txt
+backup config
+backup config --config /data/config/backup.conf --move=false
 backup history --config /data/config/backup.conf
 ```
 
 `backup init` writes `~/.backup.conf` by default. Use `--config` to write a template at another path. The command creates missing parent directories and preserves existing config files. Uncomment settings in the English template to override the built-in defaults.
+
+`backup config` prints the effective backup settings as reusable `key=value` lines. Command-line overrides, config values, and built-in defaults use the same precedence as a backup. An empty setting such as `history-file=""` requests its automatic location.
 
 When `--config` selects a path, backup operations and history queries read that file and report an error if it is unavailable. Otherwise, they read `/etc/backup.conf`, falling back to `~/.backup.conf` if the system file is missing. Omitted settings take their built-in values. Explicit command-line options take precedence. For example, `--move=false` overrides `move=true`.
 
@@ -100,6 +104,16 @@ history-file=~/.local/state/backup/history.jsonl
 For example, `time-format=%F_%N` gives `report.txt.2025-04-05_0` and tries `report.txt.2025-04-05_1` after a collision. Formats containing `%` use these directives. Go layouts without `%` also work, such as `2006-01-02_15-04-05.000`. Keep `/` out of the time suffix and separator.
 
 `--config`, `copy-dir`, and `history-file` support `~/`. Relative paths are resolved from the current working directory.
+
+## Print the current time
+
+```bash
+backup time
+backup time --config /data/config/backup.conf
+backup time -t '%Y-%m-%d %H:%M:%S' --time-zone UTC
+```
+
+`backup time` prints the current time with the effective `time-format` and `time-zone`. `-t` and `--time-zone` override the config settings for that invocation. `%N` prints `0` because the command does not allocate a backup name.
 
 ## Search backup history
 
