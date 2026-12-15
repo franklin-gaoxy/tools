@@ -14,6 +14,10 @@ Demo:
 ```
 
 
+## Release package
+
+`install_scripts.zip` contains the shell scripts, templates, and documentation from this directory. The scripts retain their paths and are executable after extraction.
+
 Scripts Template:
 
 [template.sh](https://github.com/franklin-gaoxy/tools/blob/main/src/install%20scripts/template.sh)

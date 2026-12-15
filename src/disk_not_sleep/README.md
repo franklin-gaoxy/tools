@@ -2,7 +2,7 @@
 
 通过周期性向目标磁盘写入一个极小文件，阻止外置盘/机械盘进入休眠。
 
-该工具主要面向 Windows 使用场景（托盘运行 + 后台写入），Unix/macOS 仅作为兼容性支持。
+Release 提供 Windows x86-64 托盘版，以及 Linux x86-64、Linux ARM64 和 macOS ARM64 的命令行版。命令行版默认在前台运行。
 
 ## 构建
 
@@ -34,7 +34,7 @@ GOOS=windows GOARCH=amd64 go build -ldflags="-H=windowsgui" -o disk_not_sleep.ex
 
 #### `--tray`
 
-是否以托盘模式运行（默认 `true`）。
+启用托盘模式。Windows 托盘版默认开启，Linux 和 macOS 发布包默认在前台运行。
 
 - `--tray=true`：最小化到托盘运行，托盘菜单里可以点击“退出”。
 - `--tray=false`：前台运行（方便在命令行里调试/观察日志）。

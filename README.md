@@ -5,7 +5,9 @@
 > All tools support make and make install
 > 
 > **[👉 Download Latest Release (All Platforms)](https://github.com/franklin-gaoxy/tools/releases)**  
-> Supports: Linux (x86/ARM), macOS (ARM)
+> **[Download Latest main Build](https://github.com/franklin-gaoxy/tools/releases/tag/main-latest)**
+>
+> Platforms vary by tool. The collection includes Linux (x86/ARM), macOS (ARM), and a Windows (x86-64) build of disk_not_sleep.
 
 ## macOS Usage Note
 If you encounter a "developer cannot be verified" error on macOS, please run the following command to remove the quarantine attribute:
@@ -38,6 +40,9 @@ xattr -d com.apple.quarantine printline_macos_arm64
 
 [disk not sleep](https://github.com/franklin-gaoxy/tools/blob/main/src/disk_not_sleep/README.md)
 > A utility tool designed to prevent hard drives (especially external HDDs) from entering sleep/spin-down mode.
+
+[install scripts](https://github.com/franklin-gaoxy/tools/tree/main/src/install%20scripts)
+> Linux installation scripts and templates, distributed as shell source.
 
 [backup](https://github.com/franklin-gaoxy/tools/blob/main/src/backup/readme.md)
 > A Linux CLI for timestamped file and directory backups, with optional secondary copies and searchable history.

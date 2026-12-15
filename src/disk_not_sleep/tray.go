@@ -1,3 +1,5 @@
+//go:build windows || cgo
+
 package main
 
 import (
@@ -8,6 +10,8 @@ import (
 	"github.com/getlantern/systray"
 	"k8s.io/klog/v2"
 )
+
+const trayAvailable = true
 
 func runWithTray(ctx context.Context, cancel context.CancelFunc, cfg DiskNotSleepConfig, loadedFrom string, logFile string) {
 	systray.Run(func() {

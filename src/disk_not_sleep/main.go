@@ -31,6 +31,9 @@ func newRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "disk_not_sleep",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if enableTray && !trayAvailable {
+				return errors.New("system tray is unavailable in this build; run with --tray=false")
+			}
 			cfg, loadedFrom, err := resolveConfig(configPath)
 			if err != nil {
 				return err
@@ -82,7 +85,7 @@ func newRootCmd() *cobra.Command {
 	}
 
 	cmd.Flags().StringVarP(&configPath, "config", "f", "", "config file path")
-	cmd.Flags().BoolVar(&enableTray, "tray", true, "run minimized in system tray")
+	cmd.Flags().BoolVar(&enableTray, "tray", trayAvailable, "run minimized in system tray")
 
 	cmd.SetHelpTemplate(fmt.Sprintf("%s\n\nConfig keys:\n  tmp_file_path: directory to create/write keep-alive file\n  tmp_file_name: keep-alive file name\n  time_interval: duration like 180s, 5m\n  log_level: debug|info|warn|error\n  log_file_path: directory to write log file\n  log_file_prefix: log file name prefix\n", cmd.HelpTemplate()))
 
