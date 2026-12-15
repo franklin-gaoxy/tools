@@ -2,13 +2,18 @@
 
 [![Download](https://img.shields.io/github/v/release/franklin-gaoxy/tools?label=Download&style=for-the-badge&logo=github)](https://github.com/franklin-gaoxy/tools/releases)
 
-> All tools support make and make install
-> 
+
 > **[👉 Download Release Packages](https://github.com/franklin-gaoxy/tools/releases)**
 >
 > **[Download Latest main Build](https://github.com/franklin-gaoxy/tools/releases/tag/main-latest)**
 >
 > Release binaries are available for Linux x86-64 and Linux ARM64.
+
+## Install from a release
+
+Extract an individual ZIP or `all_tools.zip` and run `sudo make install` inside a tool's directory. Each directory includes a Makefile. Binary installers select the prebuilt Linux x86-64 or ARM64 executable and install it under `/usr/local/bin` by default. Set `PREFIX` to use a different installation prefix.
+
+`many_host_command` installs as `mhc`, and `simulate_host_usage` installs as `shub`. The `install_scripts` package installs `install-docker` and places its template under `/usr/local/share/install_scripts`.
 
 ## tools list:
 

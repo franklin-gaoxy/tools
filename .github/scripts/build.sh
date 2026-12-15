@@ -50,9 +50,15 @@ for tool_dir in src/*/; do
             fi
         done
 
-        if [[ "$dirname" == "backup" ]]; then
-            cp -- "$tool_dir/Makefile" "$dest_dir/"
-        fi
+        case "$tool_name" in
+            many_host_command) command_name=mhc ;;
+            simulate_host_usage) command_name=shub ;;
+            *) command_name="$tool_name" ;;
+        esac
+        {
+            printf 'PACKAGE_NAME := %s\nBINARY_NAME := %s\n\n' "$tool_name" "$command_name"
+            cat .github/scripts/release.Makefile
+        } > "$dest_dir/Makefile"
 
         for document in README.md readme.md LICENSE; do
             if [[ -f "$tool_dir/$document" ]]; then
@@ -61,6 +67,10 @@ for tool_dir in src/*/; do
         done
     fi
 
+    if [[ ! -s "$dest_dir/Makefile" ]]; then
+        echo "Missing Makefile for $tool_name.zip" >&2
+        exit 1
+    fi
     echo "Packaging $tool_name.zip"
     (cd "$package_dir" && zip -qr "$archive_dir/$tool_name.zip" "$tool_name")
 done
